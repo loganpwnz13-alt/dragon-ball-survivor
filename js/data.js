@@ -391,8 +391,8 @@ const WEAPONS = {
     lv:[{dmg:6},{size:20},{cd:-.2},{dmg:7},{size:25},{dmg:9,cd:-.2}],
     evo:{req:'kaioken', st:[
       {name:'MEGA SCREAM', mul:{dmg:2.6, size:1.6}, add:{}, flags:{fast:1}, color:'#ff6ae8'},
-      {name:'Sonic Shook', mul:{dmg:1.5, size:1.25}, add:{}, flags:{reflect:1}, color:'#ffb0f4'}]}},
-  stare: {name:'Shook Stare', secret:1, type:'beam', pose:'kame', color:'#7af0ff', core:'#ffffff', icon:'#7af0ff',
+      {name:'Sonic Pwnz', mul:{dmg:1.5, size:1.25}, add:{}, flags:{reflect:1}, color:'#ffb0f4'}]}},
+  stare: {name:'Pwnz Stare', secret:1, type:'beam', pose:'kame', color:'#7af0ff', core:'#ffffff', icon:'#7af0ff',
     desc:'A wide-eyed laser stare at the nearest enemy.',
     base:{dmg:11, cd:1.7, amount:1, size:16, len:460, dur:.5},
     lv:[{dmg:4},{size:6},{amount:1},{dmg:4,cd:-.2},{len:120,size:6},{dmg:5},{amount:1}],
@@ -685,14 +685,14 @@ CHARS.push(
       {name:'Overcharge', look:{hair:'#fff6a0'}, aura:'#ffe46a', bolt:1, atk:1.7, spd:1.12, cd:.9, hp:1.15, adds:'gammaflash'},
       {name:'Storm Core', look:{hair:'#9af0ff', shades:'#9af0ff', core:'#9af0ff', gi:'#9af0ff', sleeveC:'#9af0ff', boots:'#9af0ff'}, aura:'#9af0ff', auraStyle:'divine', bolt:1, atk:2.6, spd:1.2, cd:.84, hp:1.35, adds:'disc'}]},
   // Mythic: drawn from a photo (render.js drawPhoto), with three secret moves
-  { id:'shook', name:'Shook', title:'The Jaw-Dropper', rarity:4, desc:"One look at this face and the whole battlefield freezes in shock. Fights with a scream, a stare and a jaw drop nobody sees coming.",
+  { id:'shook', name:'Mr.Pwnz', title:'The Jaw-Dropper', rarity:4, desc:"One look at this face and the whole battlefield freezes in shock. Fights with a scream, a stare and a jaw drop nobody sees coming.",
     look:{photo:1},
     stats:{hp:150, spd:1.15, atk:1.35, armor:2, regen:.5, cd:.85, crit:.15},
     weapon:'scream', weapon2:'stare', passive:{id:'momentum', name:'Pure Hype', desc:'Defeating enemies charges your Ultimate 60% faster.'},
-    ult:{name:'ULTIMATE SHOOK', type:'nova', color:'#ff3ad8', dmg:160},
+    ult:{name:'ULTIMATE PWNZ', type:'nova', color:'#ff3ad8', dmg:160},
     forms:[{name:'Base'},
-      {name:'Super Shook', aura:'#ff3ad8', bolt:1, atk:2, spd:1.15, cd:.88, hp:1.3, adds:'jawdrop'},
-      {name:'Ultra Shook', aura:'#ffe14d', auraStyle:'divine', bolt:1, atk:3.3, spd:1.25, cd:.8, hp:1.7, adds:'supernova'}]},
+      {name:'Super Pwnz', aura:'#ff3ad8', bolt:1, atk:2, spd:1.15, cd:.88, hp:1.3, adds:'jawdrop'},
+      {name:'Ultra Pwnz', aura:'#ffe14d', auraStyle:'divine', bolt:1, atk:3.3, spd:1.25, cd:.8, hp:1.7, adds:'supernova'}]},
 );
 // Transformation unlock price and character level requirement, derived from position
 CHARS.forEach(c => c.forms.forEach((f, i) => { f.cost = i ? Math.round(600 * Math.pow(i, 1.7) / 50) * 50 : 0; f.req = i ? i * 2 : 1; }));
