@@ -2,6 +2,7 @@
 // own fighter locally, streams position and button presses through its room presence, and draws the host's snapshots.
 // Presence (not events) carries everything because every viewer may set it. Data from the other side is untrusted:
 // it is decoded defensively and never becomes markup.
+// Off Claude (e.g. on GitHub Pages) the room is P2P.room() from p2p.js: the same calls over PeerJS, joined by code.
 'use strict';
 const NET = {room: null, state: 'connecting', role: null, g: null, code: '', lobby: [], peers: [], mate: null,
   offer: null, oq: 0, run: 0, seq: 0, lastSend: 0, endData: null, cnt: {tf: 0, ul: 0}, pk: null, lastPr: null, lastOffer: 0, ended: 0};
@@ -31,9 +32,10 @@ Object.assign(NET, {
   // Connection (called once the menus exist). The page works without it: online play just stays unavailable.
   async connect() {
     try {
-      const room = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('room') : null;
+      const cl = window.claude && typeof window.claude.use === 'function';
+      const room = cl ? await window.claude.use('room') : typeof Peer === 'function' ? P2P.room() : null;
       if (!room) { NET.state = 'none'; return UI.netChanged(); }
-      NET.room = room; NET.state = 'on';
+      NET.room = room; NET.p2p = !cl; NET.state = 'on';
       room.onPeers(c => { NET.lobby = c.peers; UI.netChanged(); }, () => { NET.state = 'none'; UI.netChanged(); });
       UI.netChanged();
     } catch (e) { NET.state = 'none'; UI.netChanged(); }
@@ -46,7 +48,8 @@ Object.assign(NET, {
   async host() {
     if (!NET.room || NET.role) return;
     const code = Array.from({length: 4}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
-    let g; try { g = await NET.room.join('dbs-' + code.toLowerCase()); } catch (e) { return toast('Online games are not available here.'); }
+    const n = 'dbs-' + code.toLowerCase();
+    let g; try { g = await (NET.p2p ? NET.room.host(n) : NET.room.join(n)); } catch (e) { return toast('Online games are not available here.'); }
     Object.assign(NET, {g, code, role: 'host', mate: null, offer: null, endData: null});
     g.onPeers(c => NET.onRoom(c), () => NET.lost());
     NET.hostLobby(); UI.lobby();

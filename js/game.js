@@ -1303,7 +1303,6 @@ function frame(now) {
   if (NET.role === 'host') NET.hostFrame(now);
   render(now);
 }
-requestAnimationFrame(frame);
 
 // ---------------------------------------------------------------- input
 window.addEventListener('keydown', e => {

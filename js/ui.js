@@ -107,6 +107,10 @@ const UI = {
     const duo = (c, tag) => `<div class="duo"><img src="${portrait(c.id, SAVE.forms[c.id] || 0, 96, 'full')}" alt=""><b>${tag}</b><span>${esc(c.name)}</span></div>`;
     const online = NET.state === 'connecting' ? '<p class="dim">Connecting…</p>'
       : NET.state === 'none' ? '<p class="dim">Online play isn\'t available in this view. It works when this game is shared with friends who are signed in and have it open at the same time.</p>'
+      : NET.p2p ? `<button class="big" data-a="host">Host a game</button>
+        <p class="lbl">Join a friend's game</p>
+        <div class="codein"><input id="joinCode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Game code"><button data-a="joinCode">Join</button></div>
+        <p class="dim">Your friend hosts a game and tells you its code.</p>`
       : `<button class="big" data-a="host">Host a game</button>
         <p class="lbl">Open games</p>
         <div class="list">${games.map(g => `<div class="row"><div><h4>Game ${esc(g.code)}</h4><p>Host: ${esc(g.ch)} · ${esc(g.map)}</p></div><button data-a="join" data-v="${esc(g.code)}">Join</button></div>`).join('')
@@ -386,6 +390,11 @@ const ACT = {
   p2(id) { if (SAVE.unlocked.includes(id)) { SAVE.p2 = id; persist(); UI.mp(); } },
   coop() { G.coop = 1; UI.maps(); },
   host: () => NET.host(), join: code => NET.join(code),
+  joinCode() {
+    const code = String((document.getElementById('joinCode') || {}).value || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(code)) return toast('Game codes are 4 letters or numbers.');
+    NET.join(code);
+  },
   lobby() { if (NET.role === 'host') NET.hostLobby(); UI.lobby(); },
   leaveNet() { NET.leave(); UI.mp(); },
   netStart() { if (!NET.mate) return toast('Waiting for a partner to join…'); persist(); UI.clear(); setPlayButtons(true); NET.start(); },
@@ -485,6 +494,8 @@ ui.addEventListener('input', e => {
   SAVE.settings[k] = e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : +e.target.value;
   persist(); Sound.volumes();
 });
+// typing a game code must not reach the fight controls (T transforms, Space fires the ultimate)
+document.addEventListener('keydown', e => { if (e.target.id === 'joinCode') { e.stopPropagation(); if (e.key === 'Enter') ACT.joinCode(); } });
 window.addEventListener('keydown', e => {
   if (G.state === 'levelup' && UI.levelOpts && /^Digit[1-4]$/.test(e.code)) ACT.choose(+e.code.slice(5) - 1);
   if (UI.screen === 'pin') { const d = /^(Digit|Numpad)(\d)$/.exec(e.code); if (d) ACT.pinKey(d[2]); else if (e.code === 'Backspace') ACT.pinKey('del'); }
@@ -497,3 +508,4 @@ document.addEventListener('pointerdown', () => { Sound.init(); if (!Sound.starte
 
 UI.main();
 NET.connect();
+requestAnimationFrame(frame); // started last: the loop reads every script's globals (NET, UI)
