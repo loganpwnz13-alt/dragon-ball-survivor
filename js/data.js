@@ -647,7 +647,7 @@ CHARS.push(
     forms:[{name:'Base'},
       {name:'Super Pwnz', aura:'#ff3ad8', bolt:1, atk:2, spd:1.15, cd:.88, hp:1.3, adds:'jawdrop'},
       {name:'Ultra Pwnz', aura:'#ffe14d', auraStyle:'divine', bolt:1, atk:3.3, spd:1.25, cd:.8, hp:1.7, adds:'supernova'}]},
-  { id:'shades', name:'Big Shades', title:'The Cool Cheeks', rarity:4, desc:"Too cool to take the sunglasses off, even mid-fight. Blows enemies away with a puff of the cheeks and lasers from the shades.",
+  { id:'shades', name:'Jynxi', title:'The Cool Cheeks', rarity:4, desc:"Too cool to take the sunglasses off, even mid-fight. Blows enemies away with a puff of the cheeks and lasers from the shades.",
     look:{photo:2},
     stats:{hp:165, spd:1.1, atk:1.3, armor:3, regen:.4, cd:.88, crit:.18},
     weapon:'puff', weapon2:'shades', passive:{id:'shield', name:'Too Cool', desc:'A barrier blocks one hit every 7 seconds.'},
