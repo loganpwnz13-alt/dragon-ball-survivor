@@ -4,7 +4,7 @@
 // it is decoded defensively and never becomes markup.
 // Off Claude (e.g. on GitHub Pages) the room is P2P.room() from p2p.js: the same calls over PeerJS, joined by code.
 'use strict';
-const NET = {room: null, state: 'connecting', role: null, g: null, code: '', lobby: [], peers: [], mate: null,
+const NET = {room: null, state: 'connecting', role: null, g: null, code: '', lobby: [], peers: [], mates: [], myPeer: null, spect: 0, MAX: 2,
   offer: null, oq: 0, run: 0, seq: 0, lastSend: 0, endData: null, cnt: {tf: 0, ul: 0}, pk: null, lastPr: null, lastOffer: 0, ended: 0};
 
 // ---- compact encoding: fixed-width base64 digits; positions are offsets from a base point near the guest
@@ -50,7 +50,7 @@ Object.assign(NET, {
     const code = Array.from({length: 4}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
     const n = 'dbs-' + code.toLowerCase();
     let g; try { g = await (NET.p2p ? NET.room.host(n) : NET.room.join(n)); } catch (e) { return toast('Online games are not available here.'); }
-    Object.assign(NET, {g, code, role: 'host', mate: null, offer: null, endData: null});
+    Object.assign(NET, {g, code, role: 'host', mates: [], offer: null, endData: null});
     g.onPeers(c => NET.onRoom(c), () => NET.lost());
     NET.hostLobby(); UI.lobby();
   },
@@ -58,14 +58,14 @@ Object.assign(NET, {
   async join(code) {
     if (!NET.room || NET.role || !/^[A-Z0-9]{4}$/.test(code)) return;
     let g; try { g = await NET.room.join('dbs-' + code.toLowerCase()); } catch (e) { return toast('Could not join that game.'); }
-    Object.assign(NET, {g, code, role: 'guest', hostPeer: null, run: 0, lastPr: null, lastOffer: 0, pk: null, ended: 0});
+    Object.assign(NET, {g, code, role: 'guest', hostPeer: null, spect: 0, run: 0, lastPr: null, lastOffer: 0, pk: null, ended: 0});
     g.onPeers(c => NET.onRoom(c), () => NET.lost());
     NET.send({g: 1, cfg: NET.myCfg()}); UI.lobby();
   },
 
   async leave() {
     const g = NET.g;
-    Object.assign(NET, {g: null, role: null, mate: null, offer: null, code: '', hostPeer: null, endData: null});
+    Object.assign(NET, {g: null, role: null, mates: [], offer: null, code: '', hostPeer: null, endData: null});
     if (G.R && G.R.guest) G.R = null;
     if (NET.room) NET.room.presence({mp: null}).catch(() => {});
     if (g) try { await g.leave(); } catch (e) { /* already gone */ }
@@ -91,47 +91,50 @@ Object.assign(NET, {
   onRoom(c) {
     NET.peers = c.peers;
     if (NET.role === 'host') {
-      if (NET.mate && !c.peers.some(p => p.peer === NET.mate.peer)) NET.mateLeft();
-      if (!NET.mate) {
-        const g = c.peers.find(p => !p.sameTab && p.presence && p.presence.g === 1), cfg = g && NET.cleanCfg(g.presence.cfg);
-        if (cfg) { NET.mate = {peer: g.peer, cfg}; NET.advertise(); if (!NET.inRun()) NET.hostLobby(); Sound.sfx.pick(); UI.netChanged(); }
+      for (const m of NET.mates.slice()) if (!c.peers.some(p => p.peer === m.peer)) NET.mateLeft(m);
+      for (const g of c.peers) { // up to MAX partners; later arrivals wait in their lobby and are told the game is full
+        if (NET.mates.length >= NET.MAX || g.sameTab || !g.presence || g.presence.g !== 1 || NET.mates.some(m => m.peer === g.peer)) continue;
+        const cfg = NET.cleanCfg(g.presence.cfg);
+        if (cfg) { NET.mates.push({peer: g.peer, cfg}); NET.advertise(); if (!NET.inRun()) NET.hostLobby(); Sound.sfx.pick(); UI.netChanged(); }
       }
-      const m = NET.mate && c.peers.find(p => p.peer === NET.mate.peer);
-      if (m && m.presence) NET.onInput(m.presence.in);
+      for (const m of NET.mates) {
+        const p = c.peers.find(p => p.peer === m.peer), P = G.R && !G.R.guest && G.R.PS.find(Q => Q.ctl === 'net' && Q.peer === m.peer);
+        if (p && p.presence && P) NET.onInput(P, p.presence.in);
+      }
     } else if (NET.role === 'guest') {
       const h = c.peers.find(p => !p.sameTab && p.presence && p.presence.h === 1), me = c.peers.find(p => p.sameTab);
       if (!h) { if (NET.hostPeer) NET.hostLeft(); return; }
-      NET.hostPeer = h.peer;
-      if (h.presence.gp && me && h.presence.gp !== me.peer) { toast('That game already has two players.'); NET.leave(); return UI.mp(); }
+      NET.hostPeer = h.peer; if (me) NET.myPeer = me.peer;
+      const ms = Array.isArray(h.presence.ms) ? h.presence.ms : [];
+      if (ms.length >= NET.MAX && me && !ms.includes(me.peer)) { toast('That game is full.'); NET.leave(); return UI.mp(); }
       NET.onSnapshot(h.presence);
     }
   },
 
   // ---------------------------------------------------------------- host side
   inRun() { return G.R && !G.R.guest && G.R.PS.some(p => p.ctl === 'net') && G.state !== 'result'; },
-  advertise() { if (NET.room && NET.role === 'host') NET.room.presence({mp: {c: NET.code, ch: SAVE.selected, m: SAVE.map, d: SAVE.diff, open: NET.mate ? 0 : 1}}).catch(() => {}); },
+  advertise() { if (NET.room && NET.role === 'host') NET.room.presence({mp: {c: NET.code, ch: SAVE.selected, m: SAVE.map, d: SAVE.diff, open: NET.mates.length < NET.MAX ? 1 : 0}}).catch(() => {}); },
   hostLobby() {
     NET.advertise();
-    NET.send({h: 1, st: 'lobby', ch: SAVE.selected, m: SAVE.map, d: SAVE.diff, gp: NET.mate ? NET.mate.peer : null, ...BLANK});
+    NET.send({h: 1, st: 'lobby', ch: SAVE.selected, m: SAVE.map, d: SAVE.diff, ...BLANK, ms: NET.mates.map(m => m.peer)});
   },
   start() {
-    if (!NET.mate) return toast('Waiting for a partner to join…');
+    if (!NET.mates.length) return toast('Waiting for a partner to join…');
     G.coop = 0; NET.run++; NET.offer = null; NET.endData = null;
-    startRun(NET.mate.cfg);
+    startRun(NET.mates.map(m => ({...m.cfg, peer: m.peer})));
     NET.lastSend = 0;
   },
-  mateLeft() {
-    NET.mate = null;
-    const P = G.R && !G.R.guest && G.R.PS.find(p => p.ctl === 'net');
+  mateLeft(m) {
+    NET.mates = NET.mates.filter(x => x !== m);
+    const P = G.R && !G.R.guest && G.R.PS.find(p => p.ctl === 'net' && p.peer === m.peer);
     if (P && NET.inRun()) { P.down = 1; P.gone = 1; P.pendingLv = 0; banner('PARTNER LEFT', 'The fight goes on!', '#ff6a6a'); }
-    if (NET.offer) { NET.offer = null; if (G.state === 'levelup') UI.resume(); }
+    if (NET.offer && NET.offer.P === P) { NET.offer = null; if (G.state === 'levelup') UI.resume(); }
     toast('Your partner left the game.');
     if (!NET.inRun()) NET.hostLobby(); else NET.advertise();
     UI.netChanged();
   },
-  onInput(i) {
-    if (!i || typeof i !== 'object' || !NET.inRun()) return;
-    const P = G.R.PS.find(p => p.ctl === 'net'); if (!P || P.gone) return;
+  onInput(P, i) {
+    if (!i || typeof i !== 'object' || !NET.inRun() || P.gone) return;
     if (isFinite(i.x) && isFinite(i.y) && typeof i.x === 'number' && typeof i.y === 'number') { P.tx = clamp(i.x, -1e6, 1e6); P.ty = clamp(i.y, -1e6, 1e6); }
     P.netMoving = i.m ? 1 : 0; if (i.f === -1 || i.f === 1) P.face = i.f;
     if (Array.isArray(i.d)) { const dx = num(i.d[0]), dy = num(i.d[1]), l = Math.hypot(dx, dy); if (l > 1) P.dir = {x: dx / l, y: dy / l}; }
@@ -140,7 +143,7 @@ Object.assign(NET, {
       if (seen !== undefined && v > seen) for (let n = Math.min(5, v - seen); n > 0; n--) fn(P);
       if (v >= 0) P[k + 'Seen'] = v;
     }
-    if (Array.isArray(i.pk) && NET.offer && i.pk[0] === NET.offer.q) NET.pick(i.pk[1]);
+    if (Array.isArray(i.pk) && NET.offer && NET.offer.P === P && i.pk[0] === NET.offer.q) NET.pick(i.pk[1]);
   },
   moveRemote(P, dt) {
     if (P.down || P.tx === undefined) { P.moving = 0; return; }
@@ -177,9 +180,13 @@ Object.assign(NET, {
     return o;
   },
   build(R, caps) {
-    const mate = R.PS.find(p => p.ctl === 'net'), bx = Math.round(mate.x), by = Math.round(mate.y);
+    // one snapshot serves every guest: positions are offsets from the guests' middle, lists keep what is nearest any of them
+    // shortcut: guests more than ~2000 px from that middle lose far things; fine while fights stay on one screen or two
+    const ms = R.PS.slice(1), live = ms.some(p => !p.gone) ? ms.filter(p => !p.gone) : ms;
+    const bx = Math.round(live.reduce((a, p) => a + p.x, 0) / live.length), by = Math.round(live.reduce((a, p) => a + p.y, 0) / live.length);
+    const dist = o => Math.min(...live.map(p => (o.x - p.x) ** 2 + (o.y - p.y) ** 2));
     const rel = (x, y) => { const X = Math.round(x - bx) + 2048, Y = Math.round(y - by) + 2048; return X >= 0 && X < 4096 && Y >= 0 && Y < 4096 ? enc(X, 2) + enc(Y, 2) : ''; };
-    const near = (list, n) => list.length <= n ? list : list.map(o => [(o.x - bx) ** 2 + (o.y - by) ** 2, o]).sort((a, b) => a[0] - b[0]).slice(0, n).map(a => a[1]);
+    const near = (list, n) => list.length <= n ? list : list.map(o => [dist(o), o]).sort((a, b) => a[0] - b[0]).slice(0, n).map(a => a[1]);
     const pl = (P, full) => {
       const a = [Math.round(P.x), Math.round(P.y), P.face, P.moving ? 1 : 0, CIDS.indexOf(P.ch.id), P.form, Math.ceil(P.hp), P.s.maxHp, Math.round(P.ki), Math.round(P.ult),
         P.down ? (P.gone ? 2 : 1) : 0, Math.round(P.rev * 10), P.inv > 0 ? 1 : 0, P.lvl, Math.round(P.xp), P.xpNext, P.maxForm, P.ch.passive.id === 'shield' && P.shieldT <= 0 ? 1 : 0,
@@ -193,7 +200,7 @@ Object.assign(NET, {
     for (const x of near(R.enemies.filter(x => !x.boss && !x.dead), caps.e)) { const r = rel(x.x, x.y); if (r) e += enc(x.uid & 4095, 2) + enc(EIDS.indexOf(x.id) | (x.flash > 0 ? 64 : 0) | (x.state === 1 ? 128 : 0) | (x.bomber ? 256 : 0) | (x.stun > 0 ? 512 : 0), 2) + r; }
     for (const b of near(R.eb, caps.eb)) { const r = rel(b.x, b.y); if (r) eb += r + enc(Math.max(0, EBC.indexOf(b.col)) | (b.big ? 16 : 0), 1) + enc(ang64(Math.atan2(b.vy, b.vx)), 1) + enc(Math.hypot(b.vx, b.vy) / 8, 1); }
     for (const p of near(R.proj, caps.pr)) { const r = rel(p.x, p.y); if (r) pr += enc(PKINDS.indexOf(p.k), 1) + enc(pal(p.col), 2) + r + enc(p.r, 1) + enc(ang64(Math.atan2(p.vy || 0, p.vx || 1)), 1) + enc(p.t > 0 ? 0 : Math.hypot(p.vx || 0, p.vy || 0) / 20, 1); }
-    for (const b of R.beams) { const r = rel(b.x, b.y); if (r) bm += r + enc((((b.ang / TAU) % 1 + 1) % 1) * 4096, 2) + enc(b.len, 2) + enc(b.w / 3, 1) + enc(b.life / b.max * 63, 1) + enc(pal(b.col), 2) + enc((b.spiral ? 1 : 0) | (b.ult ? 2 : 0) | (b.o === mate ? 4 : 0) | (b.follow ? 8 : 0) | (b.dark ? 16 : 0), 1); }
+    for (const b of R.beams) { const r = rel(b.x, b.y); if (r) bm += r + enc((((b.ang / TAU) % 1 + 1) % 1) * 4096, 2) + enc(b.len, 2) + enc(b.w / 3, 1) + enc(b.life / b.max * 63, 1) + enc(pal(b.col), 2) + enc((b.spiral ? 1 : 0) | (b.ult ? 2 : 0) | (b.o === R.PS[1] ? 4 : 0) | (b.o === R.PS[2] ? 32 : 0) | (b.follow ? 8 : 0) | (b.dark ? 16 : 0), 1); }
     const fxs = [...techFx(R), ...R.fx.filter(f => FKINDS.includes(f.k)).sort((a, b) => (a.k === 'spark') - (b.k === 'spark'))].slice(0, caps.fx);
     for (const f of fxs) {
       const k = clamp(f.life / f.max, 0, 1), K = FKINDS.indexOf(f.k), tie = f.k === 'zap' || f.k === 'tether';
@@ -207,14 +214,14 @@ Object.assign(NET, {
     for (const p of near(R.pickups, caps.pk)) { const r = rel(p.x, p.y); if (r) pk += enc(PICKS.indexOf(p.kind), 1) + enc(p.n || 0, 1) + r; }
     const b = R.boss, bn = R.banner, cut = s => s.length > 960 ? s.match(/[^]{1,960}/g) : s; // long lists travel as chunks of under 1 KiB
     [e, eb, pr, bm, fx, gm, pk] = [e, eb, pr, bm, fx, gm, pk].map(cut);
-    return {h: 1, st: 'play', run: NET.run, q: ++NET.seq, ch: R.ch.id, m: R.map.id, d: R.diff.id, gp: NET.mate ? NET.mate.peer : null, bx, by,
+    return {h: 1, st: 'play', run: NET.run, q: ++NET.seq, ch: R.ch.id, m: R.map.id, d: R.diff.id, gp: ms.map(p => p.peer), ms: NET.mates.map(m => m.peer), bx, by,
       w: [Math.round(R.t * 10) / 10, R.kills, R.zeni, Math.round(Math.max(0, R.flash) * 100) / 100, G.state === 'pause' ? 1 : G.state === 'levelup' && !NET.offer ? 2 : 0, Math.round(R.freezeT * 10) / 10],
-      p: [pl(R.PS[0]), pl(mate, 1)], e, eb, pr, bm, fx, gm, pk,
+      p: [pl(R.PS[0]), ...ms.map(P => pl(P, 1))], e, eb, pr, bm, fx, gm, pk,
       b: b ? [BIDS.indexOf(b.id), Math.round(b.x), Math.round(b.y), Math.round(b.hp / b.maxHp * 1000), MODES.indexOf(b.mode), ATKS.indexOf(b.atk), Math.round((b.lock || 0) * 100) / 100, Math.round(b.t * 100) / 100,
         b.beam ? [Math.round(b.beam.ang * 100) / 100, b.beam.len, b.beam.w, Math.round(b.beam.life * 100) / 100] : 0, b.flash > 0 ? 1 : 0] : 0,
       bn: bn ? [bn.text, bn.sub || '', bn.col, Math.round(bn.t * 10) / 10] : 0, in: R.intro ? Math.round(R.intro.t * 100) / 100 : 0,
       tf: R.tfx ? [R.PS.indexOf(R.tfx.P), Math.round(R.tfx.t * 100) / 100, R.tfx.from] : 0, ci: R.cutin ? [R.PS.indexOf(R.cutin.P), Math.round(R.cutin.t * 100) / 100] : 0,
-      lo: NET.offer ? [NET.offer.q, NET.offer.opts.map(o => [o.t, o.id || ''])] : 0, end: null};
+      lo: NET.offer ? [NET.offer.q, NET.offer.opts.map(o => [o.t, o.id || '']), R.PS.indexOf(NET.offer.P)] : 0, end: null};
   },
 
   // ---------------------------------------------------------------- guest side
@@ -228,20 +235,24 @@ Object.assign(NET, {
     if (pr === NET.lastPr) return;
     NET.lastPr = pr;
     if (pr.st === 'play' && typeof pr.run === 'number') {
-      if (!G.R || !G.R.guest || NET.run !== pr.run) NET.startGuest(pr);
+      const n = Array.isArray(pr.p) ? pr.p.length : 0, mi = Array.isArray(pr.gp) ? pr.gp.indexOf(NET.myPeer) + 1 : 0;
+      // not in this fight (joined while it was running): wait in the lobby for the next one
+      if (mi < 1 || mi >= n || n > NET.MAX + 1) { if (!NET.spect) { NET.spect = 1; UI.netChanged(); } return; }
+      NET.spect = 0;
+      if (!G.R || !G.R.guest || NET.run !== pr.run || G.R.myIdx !== mi || G.R.PS.length !== n) NET.startGuest(pr, mi);
       NET.apply(pr);
     } else if (pr.st === 'end' && Array.isArray(pr.end) && G.R && G.R.guest && pr.run === NET.run && !NET.ended) NET.guestEnd(pr.end);
-    else if (pr.st === 'lobby') UI.netChanged();
+    else if (pr.st === 'lobby') { NET.spect = 0; UI.netChanged(); }
   },
-  startGuest(pr) {
+  startGuest(pr, mi) {
     const map = MAP[pr.m] || MAPS[0], diff = DIFFS.find(d => d.id === pr.d) || DIFFS[0], mine = CHAR[SAVE.selected];
     const mk = (ch, n, ctl) => ({x: 0, y: 0, tx: 0, ty: 0, r: 13, face: 1, dir: {x: 1, y: 0}, moving: 0, anim: 0, hp: 1, s: {maxHp: 1, spd: 150}, weapons: [], passives: {},
       lvl: 1, xp: 0, xpNext: 6, ki: 0, ult: 0, form: 0, maxForm: 0, inv: 0, down: 0, rev: 0, shieldT: 1, ch, ctl, n, discs: []});
-    const me = mk(mine, 1, 'solo'), mate = mk(CHAR[pr.ch] || CHAR.goku, 0, 'net');
-    if (Array.isArray(pr.p) && Array.isArray(pr.p[1])) { me.x = num(pr.p[1][0]); me.y = num(pr.p[1][1]); }
+    const PS = pr.p.map((a, i) => i === mi ? mk(mine, i, 'solo') : mk((i ? CHAR[CIDS[Array.isArray(a) ? a[4] : -1]] : CHAR[pr.ch]) || CHAR.goku, i, 'net')), me = PS[mi];
+    if (Array.isArray(pr.p[mi])) { me.x = num(pr.p[mi][0]); me.y = num(pr.p[mi][1]); }
     Object.assign(NET, {run: pr.run, ended: 0, lastOffer: 0, pk: null});
     G.coop = 0;
-    G.R = {guest: 1, ch: mine, map, mapIdx: MAPS.indexOf(map), diff, P: me, me, PS: [mate, me], t: 0, kills: 0, zeni: 0, enemies: [], emap: new Map(), proj: [], eb: [], beams: [], gems: [], pickups: [],
+    G.R = {guest: 1, ch: mine, map, mapIdx: MAPS.indexOf(map), diff, P: me, me, PS, myIdx: mi, t: 0, kills: 0, zeni: 0, enemies: [], emap: new Map(), proj: [], eb: [], beams: [], gems: [], pickups: [],
       parts: [], fx: [], texts: [], cam: {x: me.x, y: me.y}, shake: 0, boss: null, intro: null, clash: null, slowT: 0, flash: 0, hurtFlash: 0, banner: null, ended: 0, note: '',
       st: {kills: 0, bosses: 0, transforms: 0, ults: 0, evolves: 0, levels: 0, zeni: 0}, found: {items: [], balls: []}};
     G.state = 'play'; UI.clear(); setPlayButtons(true); lastT = performance.now();
@@ -256,7 +267,7 @@ Object.assign(NET, {
       const who = a => Array.isArray(a) && R.PS[a[0]] ? R.PS[a[0]] : null;
       R.tfx = who(pr.tf) ? {P: who(pr.tf), t: clamp(num(pr.tf[1]), 0, 2), max: 1.3, from: int(pr.tf[2], 0, who(pr.tf).ch.forms.length - 1)} : null;
       R.cutin = who(pr.ci) ? {P: who(pr.ci), t: clamp(num(pr.ci[1]), 0, 2), max: 1.2} : null;
-      if (Array.isArray(pr.p)) { NET.readPl(R.PS[0], pr.p[0], 0); NET.readPl(R.me, pr.p[1], 1); }
+      if (Array.isArray(pr.p)) pr.p.forEach((a, i) => R.PS[i] && NET.readPl(R.PS[i], a, i === R.myIdx ? 1 : 0));
       // enemies keep their identity between snapshots so they glide instead of jumping
       const s = str(pr.e), seen = new Set();
       for (let i = 0; i + 8 <= s.length; i += 8) {
@@ -293,7 +304,7 @@ Object.assign(NET, {
       const sb = str(pr.bm);
       for (let i = 0; i + 13 <= sb.length; i += 13) {
         const p = pos(sb, i), col = PAL[decN(sb, i + 10, 2)], fl = decN(sb, i + 12, 1);
-        if (p && col && fl >= 0) R.beams.push({x: p[0], y: p[1], ang: decN(sb, i + 4, 2) / 4096 * TAU, len: decN(sb, i + 6, 2), w: decN(sb, i + 8, 1) * 3, life: decN(sb, i + 9, 1) / 63, max: 1, col, core: '#ffffff', spiral: fl & 1, ult: fl & 2, mine: fl & 4, follow: fl & 8, dark: fl & 16});
+        if (p && col && fl >= 0) R.beams.push({x: p[0], y: p[1], ang: decN(sb, i + 4, 2) / 4096 * TAU, len: decN(sb, i + 6, 2), w: decN(sb, i + 8, 1) * 3, life: decN(sb, i + 9, 1) / 63, max: 1, col, core: '#ffffff', spiral: fl & 1, ult: fl & 2, mine: fl & (R.myIdx === 2 ? 32 : 4), follow: fl & 8, dark: fl & 16});
       }
       R.fx = [];
       const sf = str(pr.fx);
@@ -317,7 +328,9 @@ Object.assign(NET, {
       for (let i = 0; i + 6 <= sk.length; i += 6) { const kind = PICKS[decN(sk, i, 1)], n = decN(sk, i + 1, 1), p = pos(sk, i + 2); if (kind && p) R.pickups.push({kind, n: clamp(n, 0, 6), x: p[0], y: p[1]}); }
       R.banner = Array.isArray(pr.bn) ? {text: str(pr.bn[0]).slice(0, 60), sub: str(pr.bn[1]).slice(0, 80), col: /^#[0-9a-f]{6}$/i.test(pr.bn[2]) ? pr.bn[2] : '#ffffff', t: num(pr.bn[3])} : null;
       // a level-up card offer for this device's fighter
-      if (Array.isArray(pr.lo) && pr.lo[0] !== NET.lastOffer && Array.isArray(pr.lo[1]) && G.state === 'play') {
+      const forMe = Array.isArray(pr.lo) && (pr.lo[2] === undefined ? 1 : pr.lo[2]) === R.myIdx;
+      if (Array.isArray(pr.lo) && !forMe) R.note = 'Your partner is choosing a power…';
+      if (forMe && pr.lo[0] !== NET.lastOffer && Array.isArray(pr.lo[1]) && G.state === 'play') {
         const opts = pr.lo[1].filter(o => Array.isArray(o) && OPT_T.includes(o[0]) && (!o[1] || WEAPONS[o[1]] || PASSIVES[o[1]])).map(o => ({t: o[0], id: o[1] || undefined}));
         if (opts.length) { NET.lastOffer = pr.lo[0]; NET.offerQ = pr.lo[0]; G.state = 'levelup'; Sound.sfx.level(); UI.levelUp(opts, R.me); }
       }
@@ -341,12 +354,15 @@ Object.assign(NET, {
   guestAct(kind) { if (G.state === 'play' && G.R && !G.R.me.down) NET.cnt[kind === 'ul' ? 'ul' : 'tf']++; },
   guestPick(i) { NET.pk = [NET.offerQ, i]; },
   guestFrame(dt) {
-    const R = G.R, me = R.me, mate = R.PS[0], now = performance.now();
+    const R = G.R, me = R.me, now = performance.now();
     if (G.state === 'play' && !me.down && !R.note) { pollPads(); moveBy(me, readMove(me), dt); } else me.moving = 0;
     const k = Math.min(1, dt * 12);
     for (const e of R.enemies) { if (e.tx !== undefined) { e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; } e.frame += dt * 7; e.face = nearestP(e.x, e.y).x < e.x ? -1 : 1; }
-    if (Math.hypot(mate.tx - mate.x, mate.ty - mate.y) > 400) { mate.x = mate.tx; mate.y = mate.ty; } else { mate.x += (mate.tx - mate.x) * k; mate.y += (mate.ty - mate.y) * k; }
-    if (mate.moving) mate.anim += dt * 9;
+    for (const Q of R.PS) {
+      if (Q === me) continue;
+      if (Math.hypot(Q.tx - Q.x, Q.ty - Q.y) > 400) { Q.x = Q.tx; Q.y = Q.ty; } else { Q.x += (Q.tx - Q.x) * k; Q.y += (Q.ty - Q.y) * k; }
+      if (Q.moving) Q.anim += dt * 9;
+    }
     for (const Q of R.PS) Q.poseT -= dt;
     if (R.tfx && (R.tfx.t -= dt) <= 0) R.tfx = null;
     if (R.cutin && (R.cutin.t -= dt) <= 0) R.cutin = null;
@@ -389,4 +405,4 @@ Object.assign(NET, {
   },
 });
 // fields of a play snapshot, cleared whenever the host's presence is not a running fight
-const BLANK = {q: null, bx: null, by: null, w: null, p: null, e: null, eb: null, pr: null, bm: null, fx: null, gm: null, pk: null, b: null, bn: null, in: null, lo: null, tf: null, ci: null};
+const BLANK = {q: null, gp: null, bx: null, by: null, w: null, p: null, e: null, eb: null, pr: null, bm: null, fx: null, gm: null, pk: null, b: null, bn: null, in: null, lo: null, tf: null, ci: null};

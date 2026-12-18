@@ -122,7 +122,7 @@ const UI = {
         <div class="cards mini">${SAVE.unlocked.map(id => fCard(CHAR[id], 'p2', id === SAVE.p2, 'Lv ' + charLevel(id).lv)).join('')}</div>
         <p class="dim"><b>P1:</b> WASD · T transform · Space ultimate · left half of the screen.<br><b>P2:</b> arrows · / transform · Enter ultimate · right half of the screen.<br>Gamepads work too. Stand next to a downed partner to revive them.</p>
         <button class="big" data-a="coop">Choose battlefield</button></div>
-      <div class="detail"><h3>Online</h3><p class="sub">Team up with a friend who has this page open. You fight as ${esc(a.name)}.</p>${online}</div>
+      <div class="detail"><h3>Online</h3><p class="sub">Team up with up to 2 friends who have this page open. You fight as ${esc(a.name)}.</p>${online}</div>
     </div>`, '', 'mp');
   },
   lobby() {
@@ -132,17 +132,19 @@ const UI = {
       : `<div class="duo wait"><i>?</i><b>${tag}</b><span>Waiting…</span></div>`;
     let body;
     if (NET.role === 'host') {
-      const m = MAP[SAVE.map], d = DIFFS.find(x => x.id === SAVE.diff), mate = NET.mate && CHAR[NET.mate.cfg.ch];
-      body = `<div class="duos">${slot(me, 'You')}${slot(mate, 'Partner')}</div>
-        <p class="hint">${mate ? 'Your partner is ready.' : 'Tell your friend to open Multiplayer and join game <b>' + esc(NET.code) + '</b>.'}</p>
+      const m = MAP[SAVE.map], d = DIFFS.find(x => x.id === SAVE.diff), mates = NET.mates.map(x => CHAR[x.cfg.ch]), n = mates.length, mate = n > 0, code = '<b>' + esc(NET.code) + '</b>';
+      body = `<div class="duos trio">${slot(me, 'You')}${slot(mates[0], 'Partner')}${slot(mates[1], 'Partner')}</div>
+        <p class="hint">${!n ? 'Tell up to 2 friends to open Multiplayer and join game ' + code + '.' : n < NET.MAX ? 'Your partner is ready. One more friend can join game ' + code + ', or start now.' : 'Your team is ready!'}</p>
         <div class="row"><div><h4>${esc(m.name)}</h4><p>${d.name}</p></div><button class="small" data-a="maps">Change</button></div>
         <button class="big" data-a="netStart" ${mate ? '' : 'disabled'}>Start the fight</button>`;
     } else {
       const h = NET.peers.find(p => !p.sameTab && p.presence && p.presence.h === 1), hp = h ? h.presence : {};
       const hc = CHAR[hp.ch], m = MAP[hp.m], d = DIFFS.find(x => x.id === hp.d);
-      body = `<div class="duos">${slot(hc, 'Host')}${slot(me, 'You')}</div>
+      // the other partner's fighter comes from their own presence (untrusted: only a roster id is read)
+      const others = (Array.isArray(hp.ms) ? hp.ms : []).filter(x => x !== NET.myPeer).map(x => { const p = NET.peers.find(q => q.peer === x), c = p && p.presence && p.presence.cfg; return c && CHAR[c.ch]; }).filter(Boolean).slice(0, 1);
+      body = `<div class="duos${others.length ? ' trio' : ''}">${slot(hc, 'Host')}${others.map(c => slot(c, 'Partner')).join('')}${slot(me, 'You')}</div>
         ${m ? `<div class="row"><div><h4>${esc(m.name)}</h4><p>${d ? d.name : ''}</p></div></div>` : ''}
-        <p class="hint">${h ? 'Waiting for the host to start the fight…' : 'Looking for the host…'}</p>`;
+        <p class="hint">${NET.spect ? 'A fight is on. You\'ll join the next one.' : h ? 'Waiting for the host to start the fight…' : 'Looking for the host…'}</p>`;
     }
     UI.show(head('Online Game ' + esc(NET.code), 'leaveNet') + `<div class="detail lobby">${body}<button class="small wide" data-a="leaveNet">Leave game</button></div>`, '', 'lobby');
   },
@@ -368,7 +370,7 @@ const UI = {
       <div class="row"><span>Total</span><b class="gold">Z ${fmt(d.zeni)}</b></div><div class="row"><span>${G.coop ? 'Fighter' : esc(R.me.ch.name)} XP</span><b>+${fmt(d.cxp)}${d.lvUp ? ' · LEVEL UP!' : ''}</b></div></div>
       ${R.found.items.length ? `<h3>Capsules found</h3><div class="inv">${R.found.items.map(it => `<div class="item" style="--c:${RARITY[it.rarity].color}"><small>${RARITY[it.rarity].name}</small><b>${esc(it.name)}</b><span>${fmtItemStat(it)}</span></div>`).join('')}</div>` : ''}
       ${R.found.balls.length ? `<h3>Dragon Balls found</h3><div class="balls">${R.found.balls.map(n => `<img src="${ballCanvas(n + 1, 1, 48)}" alt="">`).join('')}</div>` : ''}
-      ${NET.role === 'host' ? `<button class="big" data-a="netStart" ${NET.mate ? '' : 'disabled'}>Fight again together</button><button data-a="lobby">Back to the lobby</button><button class="small" data-a="leaveNet">Leave the game</button>`
+      ${NET.role === 'host' ? `<button class="big" data-a="netStart" ${NET.mates.length ? '' : 'disabled'}>Fight again together</button><button data-a="lobby">Back to the lobby</button><button class="small" data-a="leaveNet">Leave the game</button>`
         : NET.role === 'guest' ? '<button class="big" data-a="lobby">Back to the lobby</button><button class="small" data-a="leaveNet">Leave the game</button>'
         : '<button class="big" data-a="start">Fight again</button><button data-a="main">Main menu</button>'}</div>`, 'overlay');
   },
@@ -397,7 +399,7 @@ const ACT = {
   },
   lobby() { if (NET.role === 'host') NET.hostLobby(); UI.lobby(); },
   leaveNet() { NET.leave(); UI.mp(); },
-  netStart() { if (!NET.mate) return toast('Waiting for a partner to join…'); persist(); UI.clear(); setPlayButtons(true); NET.start(); },
+  netStart() { if (!NET.mates.length) return toast('Waiting for a partner to join…'); persist(); UI.clear(); setPlayButtons(true); NET.start(); },
   pin() { UI.pinV = ''; UI.pin(); },
   pinKey(k) {
     const v = UI.pinV || '';

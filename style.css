@@ -204,3 +204,4 @@ button.tog.on{background:linear-gradient(#8aff9a,#2ab84a);box-shadow:0 4px 0 #0a
 @media(max-width:760px){.stage{height:220px}.stage img{height:236px}}
 @media(max-width:560px){.tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}.tabs button{flex:none;font-size:15px;padding:5px 11px}}
 .codein{display:flex;gap:8px}.codein input{flex:1;min-width:0;font:800 22px Rubik,sans-serif;letter-spacing:.3em;text-transform:uppercase;text-align:center;color:var(--ink);background:rgba(0,0,0,.4);border:2px solid var(--line);border-radius:12px;padding:6px 10px}.codein input:focus{outline:none;border-color:var(--gold)}
+.duos.trio{grid-template-columns:repeat(3,1fr)}.trio .duo{padding:6px 2px}.trio .duo img{width:72px;height:90px}.trio .duo.wait i{width:72px;height:72px;font-size:40px}.trio .duo b{font-size:18px}

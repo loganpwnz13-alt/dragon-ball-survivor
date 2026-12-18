@@ -29,19 +29,19 @@ function makePlayer(ch, o) {
 // Everything a fighter brings from this device's save
 function localCfg(id) { return {ch: id, maxForm: SAVE.forms[id] || 0, pm: permanentMods(), cl: charLevel(id).lv - 1, abil: SAVE.abil, loadout: SAVE.loadout}; }
 
-// net: the online partner's config (host side, from net.js); G.coop: same-device second player
+// net: the online partners' configs (host side, from net.js; one or a list); G.coop: same-device second player
 function startRun(net) {
   const map = MAP[SAVE.map], diff = DIFFS.find(d => d.id === SAVE.diff);
-  const cfgs = [localCfg(SAVE.selected)], ctl = net ? ['solo', 'net'] : G.coop ? ['p1', 'p2'] : ['solo'];
-  if (net) cfgs.push(net); else if (G.coop) cfgs.push(localCfg(SAVE.p2));
+  const nets = net ? [].concat(net) : [], cfgs = [localCfg(SAVE.selected), ...nets], ctl = nets.length ? ['solo', ...nets.map(() => 'net')] : G.coop ? ['p1', 'p2'] : ['solo'];
+  if (!nets.length && G.coop) cfgs.push(localCfg(SAVE.p2));
   const PS = cfgs.map((c, i) => makePlayer(CHAR[c.ch], {...c, ctl: ctl[i], n: i})), P = PS[0];
-  G.R = {ch: P.ch, map, mapIdx: MAPS.indexOf(map), diff, P, PS, me: P, coopK: PS.length > 1 ? 1.5 : 1, t: 0, kills: 0, zeni: 0, enemies: [], proj: [], eb: [], beams: [], gems: [], pickups: [],
+  G.R = {ch: P.ch, map, mapIdx: MAPS.indexOf(map), diff, P, PS, me: P, coopK: 1 + (PS.length - 1) * .5, t: 0, kills: 0, zeni: 0, enemies: [], proj: [], eb: [], beams: [], gems: [], pickups: [],
     parts: [], fx: [], texts: [], cam: {x: 0, y: 0}, shake: 0, spawnAcc: 0, bossIdx: 0, boss: null, intro: null, clash: null, uid: 1,
     later: [], decoys: [], marks: [], tethers: [], clones: [], freezeT: 0, tfx: null, cutin: null, squad: 0,
     slowT: 0, flash: 0, hurtFlash: 0, banner: null, ended: 0, endT: 0, lastHorde: 0, found: {items: [], balls: []},
     st: {kills: 0, bosses: 0, transforms: 0, ults: 0, evolves: 0, levels: 0, zeni: 0}};
   PS.forEach((Q, i) => {
-    G.R.P = Q; Q.x = (i - (PS.length - 1) / 2) * 60;
+    G.R.P = Q; Q.x = (i - (PS.length - 1) / 2) * 60; Q.peer = cfgs[i].peer;
     [Q.ch.weapon, Q.ch.weapon2].filter(Boolean).forEach(id => addWeapon(id, 1));
     for (const id of cfgs[i].loadout || []) if (id && WEAPONS[id] && Q.abil[id] && !Q.weapons.some(w => w.id === id)) addWeapon(id);
     computeStats(Q); Q.hp = Q.s.maxHp;
@@ -1179,21 +1179,23 @@ function vignette() { // cached at half resolution; the gradient is smooth anywa
 }
 
 function drawHUD(t) {
-  const R = G.R, me = R.me, duo = R.PS.length > 1, mate = duo ? R.PS.find(p => p !== me) : null;
+  const R = G.R, me = R.me, duo = R.PS.length > 1, others = R.PS.filter(p => p !== me);
   // XP bars, timer, kills, Zeni
   const xg = ctx.createLinearGradient(0, 0, W, 0); xg.addColorStop(0, '#2a6aff'); xg.addColorStop(1, '#5af0ff');
   const xpBar = (P, x, w) => { bar(x, 8, w, 12, P.xp / P.xpNext, xg); ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x, 8, w, 12, 6); ctx.stroke(); };
   const mm = Math.floor(R.t / 60), ss = Math.floor(R.t % 60);
   txt(`${mm}:${String(ss).padStart(2, '0')}`, W / 2, 50, 30, '#fff', 'center');
   if (duo) {
-    xpBar(me, 8, W / 2 - 12); xpBar(mate, W / 2 + 4, W / 2 - 12);
-    txt(`${tagOf(me)} LV ${me.lvl}`, 14, 42, 20, '#ffe14d'); txt(`LV ${mate.lvl} ${tagOf(mate)}`, W - 14, 42, 20, '#9ad8ff', 'right');
+    const all = [me, ...others], n = all.length, bw = (W - 8 * (n + 1)) / n;
+    all.forEach((P, i) => xpBar(P, 8 + i * (bw + 8), bw));
+    txt(`${tagOf(me)} LV ${me.lvl}`, 14, 42, 20, '#ffe14d'); // the middle of the row belongs to the timer, so allies share the right label
+    txt(n > 2 ? `ALLIES LV ${others.map(p => p.lvl).join(' · ')}` : `LV ${others[0].lvl} ${tagOf(others[0])}`, W - 14, 42, n > 2 ? 17 : 20, '#9ad8ff', 'right');
     txt('KO ' + R.kills, W / 2 - 8, 70, 16, '#ff9a9a', 'right'); txt('Z ' + R.zeni, W / 2 + 8, 70, 16, '#ffd23a');
   } else {
     xpBar(me, 8, W - 16); txt('LV ' + me.lvl, 14, 42, 22, '#ffe14d');
     txt('KO ' + R.kills, W / 2, 70, 16, '#ff9a9a', 'center'); txt('Z ' + R.zeni, W - 14, 42, 20, '#ffd23a', 'right');
   }
-  techRow(me, 0); if (duo) techRow(mate, 1);
+  techRow(me, 0); others.forEach((Q, i) => techRow(Q, i + 1));
   // boss bar
   const b = R.boss;
   if (b && !R.intro) {
@@ -1202,7 +1204,7 @@ function drawHUD(t) {
     bar(W / 2 - bw / 2, by, bw, 14, b.hp / b.maxHp, b.hp < b.maxHp * .3 ? '#ff3a3a' : '#ff8a2a');
     ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(W / 2 - bw / 2, by, bw, 14, 7); ctx.stroke();
   }
-  fighterPanel(me, 0, t); if (duo) fighterPanel(mate, 1, t);
+  fighterPanel(me, 0, t); others.forEach((Q, i) => fighterPanel(Q, i + 1, t));
   // banner
   if (R.banner) {
     const bn = R.banner, a = Math.min(1, bn.t * 2, (2.4 - bn.t) * 4), sc = 1 + Math.max(0, (2.2 - bn.t)) * .02;
@@ -1221,9 +1223,9 @@ function drawHUD(t) {
 }
 
 
-// Techniques with cooldown sweeps, then passives; the partner's row sits top-right, left of the pause button
+// Techniques with cooldown sweeps, then passives; partners' rows sit top-right, left of the pause button (a second one below)
 function techRow(P, right) {
-  const small = G.R.PS.length > 1 && W < 700, S = small ? 26 : 34, gap = small ? 4 : 5, y = 52;
+  const small = G.R.PS.length > 1 && W < 700, S = small ? 26 : 34, gap = small ? 4 : 5, y = 52 + (right > 1 ? S + 36 : 0);
   let x = right ? W - 64 - P.weapons.length * (S + gap) + gap : 12;
   for (const w of P.weapons) {
     const d = WEAPONS[w.id], cx = x + S / 2, cy = y + S / 2;
@@ -1247,7 +1249,7 @@ function techRow(P, right) {
 // Fighter panel: portrait, HP, Ki and Ultimate (bottom-left for you, bottom-right for a partner)
 function fighterPanel(P, right, t) {
   const form = P.ch.forms[P.form], blink = Math.floor(t * 6) % 2, mw = clamp(W - 300, 90, 210), pw = mw + 80;
-  const px = right ? W - 12 - pw : 12, py = H - 80 - (TOUCH && (right || G.coop) ? 116 : 0), bx = px + 70, aura = form.aura || '#ffd23a';
+  const px = right ? W - 12 - pw : 12, py = H - 80 - (TOUCH && (right || G.coop) ? 116 : 0) - (right > 1 ? 94 : 0), bx = px + 70, aura = form.aura || '#ffd23a';
   ctx.fillStyle = 'rgba(12,6,28,.65)'; ctx.beginPath(); ctx.roundRect(px, py, pw, 68, 18); ctx.fill();
   ctx.strokeStyle = rgba(aura, .55); ctx.lineWidth = 2; ctx.stroke();
   ctx.save(); ctx.beginPath(); ctx.arc(px + 34, py + 34, 28, 0, TAU); ctx.clip();
