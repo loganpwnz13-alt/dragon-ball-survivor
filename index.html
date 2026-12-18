@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Dragon Ball Survivor</title>
+<meta name="claude:search" content="A top-down roguelike survival action game in the style of Survivor.io and Vampire Survivors, themed on Dragon Ball fighters. You move a fighter through endless enemy waves while attacks fire automatically, level up to pick upgrades, evolve ki techniques through three stages, transform into stronger forms and defeat bosses. Includes 37 summonable fighters, original heroes among them, same-device and online two-player co-op, an admin mode, equipment and achievements, with procedurally drawn anime-style sprites.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bangers&family=Rubik:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui"></div>
+<div id="hudBtns"><button id="bTf" class="tf">Transform</button><button id="bUlt" class="ul">Ultimate</button><button id="bPause" aria-label="Pause">II</button></div>
+<div id="hudBtns2"><button id="bUlt2" class="ul">Ultimate</button><button id="bTf2" class="tf">Transform</button></div>
+<div id="joy" class="joy"><i></i></div><div id="joy2" class="joy"><i></i></div>
+<div id="toast" role="status"></div>
+<script src="js/data.js"></script>
+<script src="js/save.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/render.js"></script>
+<script src="js/game.js"></script>
+<script src="js/tech.js"></script>
+<script src="js/net.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
