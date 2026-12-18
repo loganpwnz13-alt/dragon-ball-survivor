@@ -45,6 +45,10 @@ function resetSave() { SAVE = defaultSave(); syncAbilities(); persist(); }
 
 // Fighters' signature attacks count as owned abilities; drop unknown, unowned or duplicate loadout entries
 function syncAbilities() {
+  // fighters removed from the roster drop out of old saves
+  SAVE.unlocked = SAVE.unlocked.filter(id => CHAR[id]);
+  if (!CHAR[SAVE.selected]) SAVE.selected = SAVE.unlocked[0] || 'goku';
+  if (!CHAR[SAVE.p2]) SAVE.p2 = SAVE.selected;
   for (const id of SAVE.unlocked) for (const w of [CHAR[id].weapon, CHAR[id].weapon2]) if (w && !SAVE.abil[w]) SAVE.abil[w] = 1;
   const lo = SAVE.loadout || [];
   SAVE.loadout = Array.from({length: LOADOUT}, (_, i) => { const id = lo[i]; return id && WEAPONS[id] && !WEAPONS[id].secret && SAVE.abil[id] && lo.indexOf(id) === i ? id : null; });

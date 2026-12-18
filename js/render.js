@@ -550,16 +550,16 @@ function rig(L, f, B = BUILDS[L.build] || BUILDS.normal) {
 function poseHand(L, pose) { const R = rig(L, 'a' + pose); return [R.near.ha[0], R.near.ha[1] + R.drop]; }
 
 // The Mythic photo fighter: just the photo, animated by frame (walk bob and tilt, charge squash, attack zoom-in)
-function drawPhoto(c, f) {
-  const k = String(f), walk = '0123'.indexOf(k), h = 66, w = h * (PHOTO.naturalWidth || 275) / (PHOTO.naturalHeight || 320);
+function drawPhoto(c, f, img) {
+  const k = String(f), walk = '0123'.indexOf(k), h = 66, w = h * (img.naturalWidth || 275) / (img.naturalHeight || 320);
   let dy = 0, rot = 0, sx = 1, sy = 1;
   if (walk >= 0) { dy = [0, -5, 0, -5][walk]; rot = [-.09, 0, .09, 0][walk]; sy = walk % 2 ? 1.05 : .96; sx = 2 - sy; }
   else if (k === 'c') { sx = 1.14; sy = .88; dy = 4; }
   else if (k[0] === 'a') { sx = sy = 1.2 + (+k.split(':')[1] || 0) * .04; rot = -.06; dy = -3; }
-  c.save(); c.translate(0, -33 + dy); c.rotate(rot); c.scale(sx, sy); c.drawImage(PHOTO, -w / 2, -h / 2, w, h); c.restore();
+  c.save(); c.translate(0, -33 + dy); c.rotate(rot); c.scale(sx, sy); c.drawImage(img, -w / 2, -h / 2, w, h); c.restore();
 }
 function drawFighter(c, L, f) {
-  if (L.photo) return drawPhoto(c, f);
+  if (L.photo) return drawPhoto(c, f, PHOTOS[L.photo] || PHOTO);
   const B = BUILDS[L.build] || BUILDS.normal, R = rig(L, f, B), P = R.P, H = HAIRS[L.hairStyle], sw = R.sw;
   const headLayer = fn => { c.save(); c.translate(R.hx, R.hy); c.scale(R.hs, R.hs); fn(); c.restore(); };
   const slash = R.pose === 'slash' && L.sword;

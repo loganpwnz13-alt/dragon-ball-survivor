@@ -21,9 +21,9 @@ window.addEventListener('resize', resize); resize();
 // A fighter in the run. ctl: 'solo', 'p1'/'p2' (same-device co-op) or 'net' (online partner, moved by net.js)
 function makePlayer(ch, o) {
   return {x: 0, y: 0, r: 13, face: 1, dir: {x: 1, y: 0}, moving: 0, anim: 0, hp: 1, s: {}, weapons: [], passives: {},
-    lvl: 1, xp: 0, xpNext: 6, ki: 0, ult: 30, form: 0, maxForm: o.maxForm, inv: 1, revives: o.pm.revive || 0,
+    lvl: 1, xp: 0, xpNext: 10, ki: 0, ult: 30, form: 0, maxForm: o.maxForm, inv: 1, revives: o.pm.revive || 0,
     zenkai: ch.passive.id === 'zenkai' ? 1 : 0, zenkaiUsed: 0, shieldT: 0, pendingLv: 0, chest: 0, down: 0, rev: 0,
-    ch, pm: o.pm, cl: o.cl, abil: o.abil, ctl: o.ctl, n: o.n,
+    ch, pm: o.pm, cl: o.cl, abil: o.abil, lo: o.loadout || [], ctl: o.ctl, n: o.n,
     pose: '', poseT: 0, poseCol: '#fff', kk: 0, kkPow: 0, chill: 0, fsT: 0, keT: 0, keC: 10, calm: 0, near: 0, nearT: 0, healT: 0, healRate: 0, lost: [], hitN: 0, critN: 0, absorbHp: 0, absorbK: 0};
 }
 // Everything a fighter brings from this device's save
@@ -42,11 +42,10 @@ function startRun(net) {
     st: {kills: 0, bosses: 0, transforms: 0, ults: 0, evolves: 0, levels: 0, zeni: 0}};
   PS.forEach((Q, i) => {
     G.R.P = Q; Q.x = (i - (PS.length - 1) / 2) * 60; Q.peer = cfgs[i].peer;
-    [Q.ch.weapon, Q.ch.weapon2].filter(Boolean).forEach(id => addWeapon(id, 1));
-    for (const id of cfgs[i].loadout || []) if (id && WEAPONS[id] && Q.abil[id] && !Q.weapons.some(w => w.id === id)) addWeapon(id);
+    addWeapon(Q.ch.weapon, 1); // one move to start: everything else is earned by leveling up
     computeStats(Q); Q.hp = Q.s.maxHp;
   });
-  G.R.P = P;
+  G.R.P = P; UI.levelOpts = null;
   G.state = 'play';
   Sound.music('battle', map.music);
   banner(map.name, PS.length > 1 ? 'Fight side by side!' : 'Survive the onslaught!', '#ffe14d');
@@ -733,7 +732,7 @@ function updatePickups(dt) {
 function addXp(v) { // every fighter gains XP from every gem
   for (const P of G.R.PS) {
     P.xp += v * P.s.xp;
-    while (P.xp >= P.xpNext) { P.xp -= P.xpNext; P.lvl++; P.pendingLv++; G.R.st.levels++; P.xpNext = Math.round(4 + P.lvl * 4 + P.lvl * P.lvl * .25); }
+    while (P.xp >= P.xpNext) { P.xp -= P.xpNext; P.lvl++; P.pendingLv++; G.R.st.levels++; P.xpNext = Math.round(6 + P.lvl * 7 + P.lvl * P.lvl * .6); }
   }
 }
 
@@ -745,7 +744,9 @@ function levelOptions(chest) {
     else if (w.lv < d.max) pool.push({t: 'wup', id: w.id, wt: 3});
   }
   // new techniques only from owned abilities, while an ability slot is free
-  if (P.weapons.filter(w => !w.sig).length < LOADOUT) for (const id in WEAPONS) if (P.abil[id] && !WEAPONS[id].secret && !P.weapons.find(w => w.id === id)) pool.push({t: 'wnew', id, wt: 2});
+  const w2 = P.ch.weapon2; // the second signature move is learned in the run (secret ones included)
+  if (w2 && !P.weapons.some(w => w.id === w2)) pool.push({t: 'wnew', id: w2, wt: 4});
+  if (P.weapons.filter(w => !w.sig).length < LOADOUT) for (const id in WEAPONS) if (P.abil[id] && id !== w2 && !WEAPONS[id].secret && !P.weapons.find(w => w.id === id)) pool.push({t: 'wnew', id, wt: P.lo.includes(id) ? 4 : 1.5});
   const owned = Object.keys(P.passives);
   for (const id in PASSIVES) {
     const lv = P.passives[id] || 0;
@@ -765,7 +766,7 @@ function levelOptions(chest) {
 
 function applyOption(o) {
   const R = G.R, P = R.P;
-  if (o.t === 'wnew') addWeapon(o.id);
+  if (o.t === 'wnew') addWeapon(o.id, o.id === P.ch.weapon2 ? 1 : 0);
   if (o.t === 'wup') P.weapons.find(w => w.id === o.id).lv++;
   if (o.t === 'pnew' || o.t === 'pup') P.passives[o.id] = (P.passives[o.id] || 0) + 1;
   if (o.t === 'evo') {
@@ -790,7 +791,8 @@ function update(dt) {
   R.t += dt;
   pollPads();
   for (const P of R.PS) {
-    if (P.ctl === 'net') NET.moveRemote(P, dt);
+    if (P.choosing) { P.moving = 0; P.inv = Math.max(P.inv, .2); } // picking a power online: frozen but safe
+    else if (P.ctl === 'net') NET.moveRemote(P, dt);
     else if (!P.down) moveBy(P, readMove(P), dt);
     else P.moving = 0;
     P.inv -= dt; P.shieldT -= dt;
@@ -810,11 +812,16 @@ function update(dt) {
   updateFx(dt);
   R.P = R.me;
   updateCamera(dt, camTarget());
-  const L = R.PS.find(p => p.pendingLv > 0 && !p.gone); // level-ups pause the fight, one fighter at a time
-  if (L && !R.ended && G.state === 'play') {
-    G.state = 'levelup'; R.P = L; Sound.sfx.level();
+  // offline, level-ups pause the fight; online the others keep playing while one fighter picks
+  const online = R.PS.some(p => p.ctl === 'net');
+  for (const L of R.PS) {
+    if (L.pendingLv <= 0 || L.gone || L.choosing || R.ended || G.state !== 'play' || (online && (L.ctl === 'net' ? NET.offer : UI.levelOpts))) continue;
+    if (online) L.choosing = 1; else G.state = 'levelup';
+    R.P = L; Sound.sfx.level();
     const opts = levelOptions(L.chest); L.chest = 0;
     L.ctl === 'net' ? NET.offerLevel(L, opts) : UI.levelUp(opts, L);
+    if (!online) break;
+    R.P = R.me;
   }
 }
 

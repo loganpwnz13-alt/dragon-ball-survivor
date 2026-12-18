@@ -17,7 +17,7 @@ button.big{font-size:30px;width:100%;margin:8px 0;background:linear-gradient(#ff
 button.small{font-size:17px;background:linear-gradient(#cfc4ea,#9a8ac8);box-shadow:0 4px 0 #3a2a6a}
 button.danger{background:linear-gradient(#ff7a7a,#d82a3a);box-shadow:0 4px 0 #6a0a1a;color:#fff}
 .menu{width:min(440px,100%);background:linear-gradient(160deg,rgba(46,26,92,.93),rgba(14,8,30,.93));border:2px solid var(--line);border-radius:22px;padding:22px;margin-left:max(0px,4vw);box-shadow:0 0 50px rgba(255,140,30,.18),inset 0 1px 0 rgba(255,255,255,.08)}
-.menu h1{font-size:clamp(44px,9vw,66px);line-height:.95;margin:0;color:var(--gold);text-shadow:3px 3px 0 #c83a00,6px 6px 0 #000}
+.menu h1{font-size:clamp(40px,8vw,58px);line-height:.95;margin:0;color:var(--gold);text-shadow:3px 3px 0 #c83a00,6px 6px 0 #000}
 .menu h1 span{color:var(--orange)}
 .tag{color:var(--dim);margin:10px 0 14px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 12px}
@@ -206,3 +206,14 @@ button.tog.on{background:linear-gradient(#8aff9a,#2ab84a);box-shadow:0 4px 0 #0a
 .codein{display:flex;gap:8px}.codein input{flex:1;min-width:0;font:800 22px Rubik,sans-serif;letter-spacing:.3em;text-transform:uppercase;text-align:center;color:var(--ink);background:rgba(0,0,0,.4);border:2px solid var(--line);border-radius:12px;padding:6px 10px}.codein input:focus{outline:none;border-color:var(--gold)}
 .duos.trio{grid-template-columns:repeat(3,1fr)}.trio .duo{padding:6px 2px}.trio .duo img{width:72px;height:90px}.trio .duo.wait i{width:72px;height:72px;font-size:40px}.trio .duo b{font-size:18px}
 .rcard.r4 .front{animation:mythic .9s 1.2s infinite alternate}@keyframes mythic{0%{box-shadow:0 0 26px var(--c),0 0 60px #ffe14d}100%{box-shadow:0 0 40px #9af0ff,0 0 90px var(--c);transform:scale(1.04)}}
+
+/* start screen */
+.chips{display:flex;gap:8px;margin:12px 0 10px;flex-wrap:wrap}.chip{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:99px;padding:3px 12px;font-weight:800;font-size:15px}
+button.mhero{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:8px 12px;background:linear-gradient(120deg,rgba(255,255,255,.08),rgba(0,0,0,.3));border:2px solid var(--c);box-shadow:0 0 18px color-mix(in srgb,var(--c) 45%,transparent);color:#fff;font-family:Rubik,sans-serif}
+.mhero img{width:76px;height:76px;object-fit:contain;filter:drop-shadow(0 0 8px var(--c))}
+.mhero span{flex:1;display:flex;flex-direction:column;line-height:1.15}.mhero small{color:var(--c);font-weight:800;font-size:13px}.mhero b{font-family:Bangers,sans-serif;font-size:28px;letter-spacing:1px}.mhero em{font-style:normal;color:var(--dim);font-size:14px}
+.mhero u{text-decoration:none;font-size:14px;font-weight:800;background:rgba(255,255,255,.12);border-radius:8px;padding:4px 10px}
+.mhero em{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mhero span{min-width:0}
+.menu .big.go{margin-top:12px}.menu .big.alt{margin:2px 0 10px;font-size:24px}
+.grid2.icons{grid-template-columns:repeat(3,1fr);gap:8px}.grid2.icons button{font-size:16px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1.05}
+.grid2.icons i{font-style:normal;font-size:22px}.grid2.icons button:last-child:nth-child(odd){grid-column:auto}

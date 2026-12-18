@@ -128,7 +128,7 @@ Object.assign(NET, {
     NET.mates = NET.mates.filter(x => x !== m);
     const P = G.R && !G.R.guest && G.R.PS.find(p => p.ctl === 'net' && p.peer === m.peer);
     if (P && NET.inRun()) { P.down = 1; P.gone = 1; P.pendingLv = 0; banner('PARTNER LEFT', 'The fight goes on!', '#ff6a6a'); }
-    if (NET.offer && NET.offer.P === P) { NET.offer = null; if (G.state === 'levelup') UI.resume(); }
+    if (NET.offer && NET.offer.P === P) NET.offer = null;
     toast('Your partner left the game.');
     if (!NET.inRun()) NET.hostLobby(); else NET.advertise();
     UI.netChanged();
@@ -151,11 +151,11 @@ Object.assign(NET, {
     if (d > 400) { P.x = P.tx; P.y = P.ty; } else { const k = Math.min(1, dt * 14); P.x += dx * k; P.y += dy * k; }
     P.moving = P.netMoving; if (P.moving) P.anim += dt * 9;
   },
-  offerLevel(P, opts) { NET.offer = {q: ++NET.oq, opts, P, t0: performance.now()}; UI.waitMate(); },
+  offerLevel(P, opts) { NET.offer = {q: ++NET.oq, opts, P, t0: performance.now()}; },
   pick(i) {
-    const o = NET.offer; if (!o || G.state !== 'levelup') return;
+    const o = NET.offer; if (!o) return;
     const opt = o.opts[int(i, 0, o.opts.length - 1)];
-    NET.offer = null; G.R.P = o.P; applyOption(opt); o.P.pendingLv--; UI.resume();
+    NET.offer = null; G.R.P = o.P; applyOption(opt); o.P.pendingLv--; o.P.choosing = 0; G.R.P = G.R.me;
   },
   sendEnd(victory) {
     const R = G.R;
@@ -245,6 +245,7 @@ Object.assign(NET, {
     else if (pr.st === 'lobby') { NET.spect = 0; UI.netChanged(); }
   },
   startGuest(pr, mi) {
+    UI.levelOpts = null;
     const map = MAP[pr.m] || MAPS[0], diff = DIFFS.find(d => d.id === pr.d) || DIFFS[0], mine = CHAR[SAVE.selected];
     const mk = (ch, n, ctl) => ({x: 0, y: 0, tx: 0, ty: 0, r: 13, face: 1, dir: {x: 1, y: 0}, moving: 0, anim: 0, hp: 1, s: {maxHp: 1, spd: 150}, weapons: [], passives: {},
       lvl: 1, xp: 0, xpNext: 6, ki: 0, ult: 0, form: 0, maxForm: 0, inv: 0, down: 0, rev: 0, shieldT: 1, ch, ctl, n, discs: []});
@@ -329,7 +330,6 @@ Object.assign(NET, {
       R.banner = Array.isArray(pr.bn) ? {text: str(pr.bn[0]).slice(0, 60), sub: str(pr.bn[1]).slice(0, 80), col: /^#[0-9a-f]{6}$/i.test(pr.bn[2]) ? pr.bn[2] : '#ffffff', t: num(pr.bn[3])} : null;
       // a level-up card offer for this device's fighter
       const forMe = Array.isArray(pr.lo) && (pr.lo[2] === undefined ? 1 : pr.lo[2]) === R.myIdx;
-      if (Array.isArray(pr.lo) && !forMe) R.note = 'Your partner is choosing a power…';
       if (forMe && pr.lo[0] !== NET.lastOffer && Array.isArray(pr.lo[1]) && G.state === 'play') {
         const opts = pr.lo[1].filter(o => Array.isArray(o) && OPT_T.includes(o[0]) && (!o[1] || WEAPONS[o[1]] || PASSIVES[o[1]])).map(o => ({t: o[0], id: o[1] || undefined}));
         if (opts.length) { NET.lastOffer = pr.lo[0]; NET.offerQ = pr.lo[0]; G.state = 'levelup'; Sound.sfx.level(); UI.levelUp(opts, R.me); }

@@ -58,18 +58,22 @@ const UI = {
   main() {
     UI.menuState(); G.coop = 0; if (NET.role) NET.leave();
     const ch = CHAR[SAVE.selected], n = claimable();
+    const r = RARITY[ch.rarity], m = MAP[SAVE.map], d = DIFFS.find(x => x.id === SAVE.diff), fi = SAVE.forms[ch.id] || 0;
+    const ico = (a, e, t, extra = '') => `<button data-a="${a}"><i>${e}</i>${t}${extra}</button>`;
     UI.show(`<div class="menu">
       <h1>Dragon Ball<br><span>Survivor</span></h1>
-      <p class="tag">Fight endless waves. Transform. Evolve your techniques. Survive.</p>
-      <div class="playrow"><button class="big" data-a="maps">Battle</button><button class="big alt" data-a="mp">Multiplayer</button></div>
-      <div class="grid2">
-        <button data-a="summon">Summon${SAVE.zeni >= SUMMON.cost || ADM.free ? '<b class="badge">!</b>' : ''}</button><button data-a="chars">Fighters</button>
-        <button data-a="abil">Abilities</button><button data-a="forms">Transformations</button>
-        <button data-a="shop">Training</button><button data-a="gear">Capsules</button>
-        <button data-a="dragon">Dragon Balls</button><button data-a="missions">Missions${n ? `<b class="badge">${n}</b>` : ''}</button>
-        <button data-a="settings">Settings${ADM.on ? ' <b class="badge adm">ADMIN</b>' : ''}</button>
+      <div class="chips"><span class="chip gold">Z ${fmt(SAVE.zeni)}</span><span class="chip">${SAVE.unlocked.length}/${CHARS.length} fighters</span></div>
+      <button class="mhero" data-a="chars" style="--c:${r.color}"><img src="${portrait(ch.id, fi, 48, 'bust')}" alt="">
+        <span><small>${stars(ch.rarity)} ${r.name} · Lv ${charLevel(ch.id).lv}</small><b>${esc(ch.name)}</b><em>${esc(ch.title)}</em></span><u>Change</u></button>
+      <button class="big go" data-a="maps">Battle<small>${m ? esc(m.name) : ''}${d ? ' · ' + d.name : ''}</small></button>
+      <button class="big alt" data-a="mp">Multiplayer<small>Play with up to 3 friends</small></button>
+      <div class="grid2 icons">
+        ${ico('summon', '✨', 'Summon', SAVE.zeni >= SUMMON.cost || ADM.free ? '<b class="badge">!</b>' : '')}${ico('chars', '🥋', 'Fighters')}
+        ${ico('abil', '💥', 'Abilities')}${ico('forms', '⚡', 'Forms')}
+        ${ico('shop', '🏋️', 'Training')}${ico('gear', '🎁', 'Capsules')}
+        ${ico('dragon', '🐉', 'Dragon Balls')}${ico('missions', '📜', 'Missions', n ? `<b class="badge">${n}</b>` : '')}
+        ${ico('settings', '⚙️', 'Settings', ADM.on ? ' <b class="badge adm">ADMIN</b>' : '')}
       </div>
-      <div class="sel">Fighter: <b>${esc(ch.name)}</b> · Lv ${charLevel(ch.id).lv} · ${SAVE.unlocked.length}/${CHARS.length} fighters · <b class="gold">Z ${fmt(SAVE.zeni)}</b></div>
     </div>`, 'left');
   },
 
@@ -149,7 +153,6 @@ const UI = {
     UI.show(head('Online Game ' + esc(NET.code), 'leaveNet') + `<div class="detail lobby">${body}<button class="small wide" data-a="leaveNet">Leave game</button></div>`, '', 'lobby');
   },
   netChanged() { if (UI.screen === 'mp') UI.mp(); else if (UI.screen === 'lobby') UI.lobby(); },
-  waitMate() { setPlayButtons(false); UI.show('<div class="modal"><h2>Partner Level Up!</h2><p class="sub">Your partner is choosing a power…</p></div>', 'overlay'); },
 
   // Fighter select: filterable roster, large art, full kit, form previews and how to unlock
   chars(id = UI.cid || SAVE.selected, pf) {
@@ -301,7 +304,7 @@ const UI = {
     const d = WEAPONS[sel], L = lv(sel), slotOf = SAVE.loadout.indexOf(sel);
     const stat = b => `${Math.round(d.base.dmg * b.dmg)} damage · ${(d.base.cd * b.cd).toFixed(2)}s cooldown`;
     UI.show(head('Abilities') + `
-      <p class="hint">Tap a technique, then equip it to one of your <b>4 ability slots</b>. Equipped techniques fight alongside ${esc(ch.name)}'s signature attack from the first second of every battle and still level up during the run. Upgrade techniques you own with Zeni to make them permanently stronger.</p>
+      <p class="hint">Tap a technique, then equip it to one of your <b>4 ability slots</b>. Every fight starts with only ${esc(ch.name)}'s signature move. Equipped techniques show up far more often when you level up. Upgrade techniques you own with Zeni to make them permanently stronger.</p>
       <div class="loadout">
         ${sig.map(id => `<button class="aslot sig ${id === sel ? 'on' : ''}" data-a="abil" data-v="${id}">${icon(id)}<b>${esc(WEAPONS[id].name)}</b><small>Signature · Lv ${lv(id)}</small></button>`).join('')}
         ${SAVE.loadout.map((id, i) => `<button class="aslot ${id ? '' : 'empty'} ${id && id === sel ? 'on' : ''}" data-a="slot" data-v="${i}"><kbd>${i + 1}</kbd>${id ? icon(id) + `<b>${esc(WEAPONS[id].name)}</b><small>Lv ${lv(id)}</small>` : `<i class="aicon none">+</i><b>Slot ${i + 1}</b><small>Empty</small>`}</button>`).join('')}
@@ -348,7 +351,7 @@ const UI = {
   },
 
   pause() {
-    if (G.state !== 'play') return;
+    if (G.state !== 'play' || UI.levelOpts) return; // online, the power cards stay up while the fight runs
     G.state = 'pause'; setPlayButtons(false);
     const R = G.R, guest = R.guest, mine = guest ? [R.me] : R.PS.filter(p => p.ctl !== 'net');
     const build = P => `<div class="build">${G.coop ? `<b class="pill">${tagOf(P)} ${esc(P.ch.name)}</b>` : ''}${P.weapons.map(w => `<span class="pill" style="--c:${WEAPONS[w.id].icon}"><img class="pi" src="${abilityIconURL(w.id)}" alt="">${esc(wName(w.id, w.evo))} ${w.evo ? '★'.repeat(w.evo) : 'Lv ' + w.lv}</span>`).join('')}
@@ -481,7 +484,7 @@ const ACT = {
     const o = UI.levelOpts && UI.levelOpts[+i]; if (!o) return;
     UI.levelOpts = null; Sound.sfx.pick();
     if (G.R.guest) { NET.guestPick(+i); return UI.resume(); } // the host applies it
-    G.R.P = UI.levelP || G.R.P; applyOption(o); G.R.P.pendingLv--; UI.resume();
+    G.R.P = UI.levelP || G.R.P; applyOption(o); G.R.P.pendingLv--; G.R.P.choosing = 0; UI.resume();
   },
   pause: () => { G.state = 'play'; UI.pause(); }, resume: () => UI.resume(),
   quit() { G.state = 'play'; endRun(false); },
@@ -500,7 +503,7 @@ ui.addEventListener('input', e => {
 // typing a game code must not reach the fight controls (T transforms, Space fires the ultimate)
 document.addEventListener('keydown', e => { if (e.target.id === 'joinCode') { e.stopPropagation(); if (e.key === 'Enter') ACT.joinCode(); } });
 window.addEventListener('keydown', e => {
-  if (G.state === 'levelup' && UI.levelOpts && /^Digit[1-4]$/.test(e.code)) ACT.choose(+e.code.slice(5) - 1);
+  if (UI.levelOpts && /^Digit[1-4]$/.test(e.code)) ACT.choose(+e.code.slice(5) - 1);
   if (UI.screen === 'pin') { const d = /^(Digit|Numpad)(\d)$/.exec(e.code); if (d) ACT.pinKey(d[2]); else if (e.code === 'Backspace') ACT.pinKey('del'); }
 });
 // touch buttons: bottom-right acts for the solo fighter (co-op: Player 2), bottom-left for co-op Player 1
@@ -510,7 +513,7 @@ document.getElementById('bPause').addEventListener('pointerdown', e => { e.stopP
 document.addEventListener('pointerdown', () => { Sound.init(); if (!Sound.started && G.state === 'menu') { Sound.started = 1; Sound.music('menu'); } }, {once: false});
 
 // start once the Mythic photo is decoded, so no sprite or portrait of it gets cached blank
-PHOTO.decode().catch(() => {}).then(() => {
+Promise.all(Object.values(PHOTOS).map(i => i.decode().catch(() => {}))).then(() => {
   UI.main();
   NET.connect();
   requestAnimationFrame(frame); // started last: the loop reads every script's globals (NET, UI)
