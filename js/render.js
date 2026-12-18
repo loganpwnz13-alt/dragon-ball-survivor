@@ -556,7 +556,7 @@ function drawPhoto(c, f, img) {
   if (walk >= 0) { dy = [0, -5, 0, -5][walk]; rot = [-.09, 0, .09, 0][walk]; sy = walk % 2 ? 1.05 : .96; sx = 2 - sy; }
   else if (k === 'c') { sx = 1.14; sy = .88; dy = 4; }
   else if (k[0] === 'a') { sx = sy = 1.2 + (+k.split(':')[1] || 0) * .04; rot = -.06; dy = -3; }
-  c.save(); c.translate(0, -33 + dy); c.rotate(rot); c.scale(sx, sy); c.drawImage(img, -w / 2, -h / 2, w, h); c.restore();
+  c.save(); c.imageSmoothingEnabled = false; c.translate(0, -33 + dy); c.rotate(rot); c.scale(sx, sy); c.drawImage(img, -w / 2, -h / 2, w, h); c.restore();
 }
 function drawFighter(c, L, f) {
   if (L.photo) return drawPhoto(c, f, PHOTOS[L.photo] || PHOTO);
