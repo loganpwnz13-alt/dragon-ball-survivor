@@ -745,7 +745,7 @@ function levelOptions(chest) {
     else if (w.lv < d.max) pool.push({t: 'wup', id: w.id, wt: 3});
   }
   // new techniques only from owned abilities, while an ability slot is free
-  if (P.weapons.filter(w => !w.sig).length < LOADOUT) for (const id in WEAPONS) if (P.abil[id] && !P.weapons.find(w => w.id === id)) pool.push({t: 'wnew', id, wt: 2});
+  if (P.weapons.filter(w => !w.sig).length < LOADOUT) for (const id in WEAPONS) if (P.abil[id] && !WEAPONS[id].secret && !P.weapons.find(w => w.id === id)) pool.push({t: 'wnew', id, wt: 2});
   const owned = Object.keys(P.passives);
   for (const id in PASSIVES) {
     const lv = P.passives[id] || 0;

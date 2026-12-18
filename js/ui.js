@@ -159,7 +159,8 @@ const UI = {
     const flt = UI.cf || 'all', list = CHARS.filter(c => flt === 'all' || (flt === 'own' ? SAVE.unlocked.includes(c.id) : c.rarity === +flt));
     const st = ch.stats, m = k => fi ? f[k] || 1 : 1, col = f.aura || RARITY[ch.rarity].color;
     const bar = (n, v, max, shown) => `<div class="stat"><span>${n}</span><em>${shown}</em><i style="width:${Math.max(4, Math.min(100, v / max * 100))}%"></i></div>`;
-    const tech = (wid, note = '') => `<div class="tech" style="--c:${WEAPONS[wid].color}"><img src="${abilityIconURL(wid)}" alt=""><div><b>${esc(WEAPONS[wid].name)}${note}</b><small>${esc(WEAPONS[wid].desc)}</small></div></div>`;
+    const tech = (wid, note = '') => WEAPONS[wid].secret && !SAVE.unlocked.includes(ch.id) ? `<div class="tech" style="--c:${WEAPONS[wid].color}"><i class="aicon none">?</i><div><b>??? Secret move${note}</b><small>Revealed when you summon this fighter.</small></div></div>`
+      : `<div class="tech" style="--c:${WEAPONS[wid].color}"><img src="${abilityIconURL(wid)}" alt=""><div><b>${esc(WEAPONS[wid].name)}${note}</b><small>${esc(WEAPONS[wid].desc)}</small></div></div>`;
     const odds = (SUMMON.rates[ch.rarity] / CHARS.filter(c => c.rarity === ch.rarity).length).toFixed(2);
     const tabs = [['all', 'All ' + CHARS.length], ['own', 'Owned ' + SAVE.unlocked.length], ...RARITY.map((r, i) => [String(i), stars(i) + ' ' + r.name])];
     UI.show(head('Fighters') + `<div class="tabs">${tabs.map(([v, n]) => `<button class="${flt === v ? 'on' : ''}" data-a="cfilter" data-v="${v}">${n}</button>`).join('')}</div>
@@ -306,7 +307,7 @@ const UI = {
         ${SAVE.loadout.map((id, i) => `<button class="aslot ${id ? '' : 'empty'} ${id && id === sel ? 'on' : ''}" data-a="slot" data-v="${i}"><kbd>${i + 1}</kbd>${id ? icon(id) + `<b>${esc(WEAPONS[id].name)}</b><small>Lv ${lv(id)}</small>` : `<i class="aicon none">+</i><b>Slot ${i + 1}</b><small>Empty</small>`}</button>`).join('')}
       </div>
       <div class="split">
-        <div class="agrid">${Object.values(WEAPONS).map(w => { const k = SAVE.loadout.indexOf(w.id); return `<button class="acard ${w.id === sel ? 'on' : ''} ${lv(w.id) ? '' : 'locked'}" style="--c:${w.color}" data-a="abil" data-v="${w.id}">${icon(w.id)}<b>${esc(w.name)}</b><small>${lv(w.id) ? 'Lv ' + lv(w.id) : '🔒 Z ' + fmt(w.cost)}</small>${k >= 0 ? `<i class="eq">${k + 1}</i>` : sig.includes(w.id) ? '<i class="eq sig">★</i>' : ''}</button>`; }).join('')}</div>
+        <div class="agrid">${Object.values(WEAPONS).filter(w => !w.secret).map(w => { const k = SAVE.loadout.indexOf(w.id); return `<button class="acard ${w.id === sel ? 'on' : ''} ${lv(w.id) ? '' : 'locked'}" style="--c:${w.color}" data-a="abil" data-v="${w.id}">${icon(w.id)}<b>${esc(w.name)}</b><small>${lv(w.id) ? 'Lv ' + lv(w.id) : '🔒 Z ' + fmt(w.cost)}</small>${k >= 0 ? `<i class="eq">${k + 1}</i>` : sig.includes(w.id) ? '<i class="eq sig">★</i>' : ''}</button>`; }).join('')}</div>
         <div class="detail adetail" style="--c:${d.color}">
           ${icon(sel, 'big')}
           <h3>${esc(d.name)}</h3>
@@ -435,7 +436,7 @@ const ACT = {
   slot(i) { const id = SAVE.loadout[+i], sel = UI.abilSel; if (id) return UI.abil(id); if (sel && SAVE.abil[sel]) ACT.equipA(i); },
   equipA(i) {
     const sel = UI.abilSel, j = SAVE.loadout.indexOf(sel); i = +i;
-    if (!SAVE.abil[sel] || j === i) return;
+    if (!SAVE.abil[sel] || j === i || WEAPONS[sel].secret) return; // secret moves stay with their fighter
     if (j >= 0) SAVE.loadout[j] = SAVE.loadout[i]; // moving between slots swaps them
     SAVE.loadout[i] = sel; persist(); Sound.sfx.pick(); toast(`${WEAPONS[sel].name} → slot ${i + 1}`); UI.abil(sel);
   },
@@ -508,6 +509,9 @@ for (const [id, kind, left] of [['bUlt', 'ul', 0], ['bTf', 'tf', 0], ['bUlt2', '
 document.getElementById('bPause').addEventListener('pointerdown', e => { e.stopPropagation(); UI.pause(); });
 document.addEventListener('pointerdown', () => { Sound.init(); if (!Sound.started && G.state === 'menu') { Sound.started = 1; Sound.music('menu'); } }, {once: false});
 
-UI.main();
-NET.connect();
-requestAnimationFrame(frame); // started last: the loop reads every script's globals (NET, UI)
+// start once the Mythic photo is decoded, so no sprite or portrait of it gets cached blank
+PHOTO.decode().catch(() => {}).then(() => {
+  UI.main();
+  NET.connect();
+  requestAnimationFrame(frame); // started last: the loop reads every script's globals (NET, UI)
+});

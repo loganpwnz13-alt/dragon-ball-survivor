@@ -384,6 +384,28 @@ const WEAPONS = {
     evo:{req:'training', st:[
       {name:'Arc Chain Laser', mul:{dmg:1.8}, add:{len:2, amount:1}, color:'#3ab8ff'},
       {name:'Storm Chain Laser', mul:{dmg:1.5}, add:{len:2, amount:2}, color:'#9af0ff'}]}},
+  // ---- secret moves: only the Mythic fighter has them; never sold, never offered to anyone else
+  scream: {name:'Scream Blast', secret:1, type:'pulse', pose:'spread', color:'#ff3ad8', core:'#ffe0f8', icon:'#ff3ad8',
+    desc:'A jaw-dropping scream that blasts everything around you.',
+    base:{dmg:18, cd:1.7, amount:1, size:130},
+    lv:[{dmg:6},{size:20},{cd:-.2},{dmg:7},{size:25},{dmg:9,cd:-.2}],
+    evo:{req:'kaioken', st:[
+      {name:'MEGA SCREAM', mul:{dmg:2.6, size:1.6}, add:{}, flags:{fast:1}, color:'#ff6ae8'},
+      {name:'Sonic Shook', mul:{dmg:1.5, size:1.25}, add:{}, flags:{reflect:1}, color:'#ffb0f4'}]}},
+  stare: {name:'Shook Stare', secret:1, type:'beam', pose:'kame', color:'#7af0ff', core:'#ffffff', icon:'#7af0ff',
+    desc:'A wide-eyed laser stare at the nearest enemy.',
+    base:{dmg:11, cd:1.7, amount:1, size:16, len:460, dur:.5},
+    lv:[{dmg:4},{size:6},{amount:1},{dmg:4,cd:-.2},{len:120,size:6},{dmg:5},{amount:1}],
+    evo:{req:'training', st:[
+      {name:'Death Stare', mul:{dmg:2.3, size:1.8}, add:{amount:1, len:150}, color:'#3ad8ff'},
+      {name:'Thousand-Yard Stare', mul:{dmg:1.5}, add:{len:250}, flags:{burst:1}, color:'#c8ffff'}]}},
+  jawdrop: {name:'Jaw Drop', secret:1, type:'explode', pose:'palm', color:'#ff5a3a', core:'#ffe8a0', icon:'#ff5a3a',
+    desc:'Drops a giant shock ball that detonates in a huge blast.',
+    base:{dmg:30, cd:2.4, amount:1, size:75, speed:340, pierce:0},
+    lv:[{dmg:10},{size:15},{amount:1},{dmg:12,cd:-.2},{size:20},{amount:1}],
+    evo:{req:'senzu', st:[
+      {name:'Mega Jaw Drop', mul:{dmg:2.5, size:2}, add:{amount:1}, color:'#ff8a3a'},
+      {name:'Jaw-Dropping Finale', mul:{dmg:1.5, size:1.3}, add:{}, flags:{cluster:1}, color:'#ffd23a'}]}},
 };
 // Ability shop: Zeni to learn a technique, then upgrade it permanently (Lv 1-10) for every run
 const ABIL_COST = {kame:600, galick:600, masenko:800, disc:800, deathbeam:1200, bigbang:1200, sbc:1500, sword:1500, barrier:1500, eraser:2000, finalflash:2500, dragonfist:2500, it:3000, spiritsword:3000, spiritbomb:3500,
@@ -662,6 +684,15 @@ CHARS.push(
     forms:[{name:'Base'},
       {name:'Overcharge', look:{hair:'#fff6a0'}, aura:'#ffe46a', bolt:1, atk:1.7, spd:1.12, cd:.9, hp:1.15, adds:'gammaflash'},
       {name:'Storm Core', look:{hair:'#9af0ff', shades:'#9af0ff', core:'#9af0ff', gi:'#9af0ff', sleeveC:'#9af0ff', boots:'#9af0ff'}, aura:'#9af0ff', auraStyle:'divine', bolt:1, atk:2.6, spd:1.2, cd:.84, hp:1.35, adds:'disc'}]},
+  // Mythic: drawn from a photo (render.js drawPhoto), with three secret moves
+  { id:'shook', name:'Shook', title:'The Jaw-Dropper', rarity:4, desc:"One look at this face and the whole battlefield freezes in shock. Fights with a scream, a stare and a jaw drop nobody sees coming.",
+    look:{photo:1},
+    stats:{hp:150, spd:1.15, atk:1.35, armor:2, regen:.5, cd:.85, crit:.15},
+    weapon:'scream', weapon2:'stare', passive:{id:'momentum', name:'Pure Hype', desc:'Defeating enemies charges your Ultimate 60% faster.'},
+    ult:{name:'ULTIMATE SHOOK', type:'nova', color:'#ff3ad8', dmg:160},
+    forms:[{name:'Base'},
+      {name:'Super Shook', aura:'#ff3ad8', bolt:1, atk:2, spd:1.15, cd:.88, hp:1.3, adds:'jawdrop'},
+      {name:'Ultra Shook', aura:'#ffe14d', auraStyle:'divine', bolt:1, atk:3.3, spd:1.25, cd:.8, hp:1.7, adds:'supernova'}]},
 );
 // Transformation unlock price and character level requirement, derived from position
 CHARS.forEach(c => c.forms.forEach((f, i) => { f.cost = i ? Math.round(600 * Math.pow(i, 1.7) / 50) * 50 : 0; f.req = i ? i * 2 : 1; }));
@@ -726,9 +757,10 @@ const RARITY = [
   {name:'Rare', mul:2, color:'#4aa8ff', w:28},
   {name:'Epic', mul:3.2, color:'#c84aff', w:13},
   {name:'Legendary', mul:5, color:'#ffb43a', w:4},
+  {name:'Mythic', mul:8, color:'#ff3ad8', w:0}, // fighters only: gear tops out at Legendary
 ];
-// Fighters only come from summons: rates per rarity (%), Legendary pity, and bonus XP for duplicates
-const SUMMON = {cost:500, cost10:4500, rates:[50, 32, 14, 4], pity:50, dupeXp:[300, 600, 1200, 2500]};
+// Fighters only come from summons: rates per rarity (%), Legendary pity (Mythic has none), and bonus XP for duplicates
+const SUMMON = {cost:500, cost10:4500, rates:[49, 32, 14, 4, 1], pity:50, dupeXp:[300, 600, 1200, 2500, 5000]};
 
 // --- Missions & achievements ---------------------------------------------
 const MISSION_TEMPLATES = [

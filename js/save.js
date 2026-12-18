@@ -47,7 +47,7 @@ function resetSave() { SAVE = defaultSave(); syncAbilities(); persist(); }
 function syncAbilities() {
   for (const id of SAVE.unlocked) for (const w of [CHAR[id].weapon, CHAR[id].weapon2]) if (w && !SAVE.abil[w]) SAVE.abil[w] = 1;
   const lo = SAVE.loadout || [];
-  SAVE.loadout = Array.from({length: LOADOUT}, (_, i) => { const id = lo[i]; return id && WEAPONS[id] && SAVE.abil[id] && lo.indexOf(id) === i ? id : null; });
+  SAVE.loadout = Array.from({length: LOADOUT}, (_, i) => { const id = lo[i]; return id && WEAPONS[id] && !WEAPONS[id].secret && SAVE.abil[id] && lo.indexOf(id) === i ? id : null; });
 }
 
 // Character level from XP: each level needs 120 * lvl^1.5
@@ -95,11 +95,11 @@ function permanentMods() {
 // New fighters join the roster; duplicates become bonus XP for that fighter.
 function summonOne(min = 0) {
   SAVE.pity = (SAVE.pity || 0) + 1;
-  let r = 3, x = Math.random() * 100;
+  let r = SUMMON.rates.length - 1, x = Math.random() * 100;
   while (r > 0 && (x -= SUMMON.rates[r]) >= 0) r--;
-  if (SAVE.pity >= SUMMON.pity) r = 3;
+  if (SAVE.pity >= SUMMON.pity) r = Math.max(r, 3);
   r = Math.max(r, min);
-  if (r === 3) SAVE.pity = 0;
+  if (r >= 3) SAVE.pity = 0;
   const pool = CHARS.filter(c => c.rarity === r), c = pool[Math.floor(Math.random() * pool.length)];
   const isNew = !SAVE.unlocked.includes(c.id);
   if (isNew) SAVE.unlocked.push(c.id); else SAVE.charXp[c.id] = (SAVE.charXp[c.id] || 0) + SUMMON.dupeXp[r];
@@ -109,7 +109,7 @@ function summonOne(min = 0) {
 function rollItem(luck = 0) {
   const slots = Object.keys(SLOTS), slot = slots[Math.floor(Math.random() * slots.length)];
   let roll = Math.random() * 100 - luck, ri = 0;
-  for (let i = RARITY.length - 1; i >= 0; i--) { const cum = RARITY.slice(i).reduce((a, r) => a + r.w, 0); if (roll < cum) { ri = i; break; } }
+  for (let i = 3; i >= 0; i--) { const cum = RARITY.slice(i).reduce((a, r) => a + r.w, 0); if (roll < cum) { ri = i; break; } } // gear stops at Legendary
   const S = SLOTS[slot], value = +(S.base * RARITY[ri].mul * (0.85 + Math.random() * .3)).toFixed(3);
   return {id: SAVE.nextItemId++, slot, rarity: ri, value, name: S.names[Math.min(ri, S.names.length - 1)]};
 }
